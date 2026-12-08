@@ -104,6 +104,7 @@ impl DownloadManager {
 
         let mut cmd = Command::new(&binary);
         cmd.args(&args);
+        cmd.env("PYTHONUNBUFFERED", "1");
         cmd.kill_on_drop(true);
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::piped());

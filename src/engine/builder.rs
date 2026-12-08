@@ -68,6 +68,7 @@ impl CommandBuilder {
         });
 
         args.push("--newline".to_string());
+        args.push("--progress".to_string());
         if std::env::var("SIPHONIX_DEV_INSECURE_SSL").is_ok() {
             args.push("--no-check-certificates".to_string());
         }

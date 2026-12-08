@@ -494,6 +494,7 @@ async fn run_direct_download(url: &str, args: &CliArgs, db: Arc<DbRepository>) {
 
     let mut cmd = Command::new(&binary);
     cmd.args(&cli_args);
+    cmd.env("PYTHONUNBUFFERED", "1");
     cmd.kill_on_drop(true);
     cmd.stdout(std::process::Stdio::piped());
     cmd.stderr(std::process::Stdio::piped());
