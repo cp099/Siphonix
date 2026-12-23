@@ -115,8 +115,12 @@ case "\$(uname -m)" in
     *)      ARCH="\$(uname -m)" ;;
 esac
 
-# Check GitHub Releases for latest version (non-blocking if offline)
-LATEST_TAG="\$(curl -fsSL --max-time 5 "https://api.github.com/repos/\${REPO}/releases/latest" 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+# Check GitHub Releases for latest version via redirect header (avoids API rate limits)
+LATEST_URL="\$(curl -fsSL -o /dev/null -w '%{url_effective}' --max-time 8 "https://github.com/\${REPO}/releases/latest" 2>/dev/null || echo "")"
+LATEST_TAG=""
+case "\${LATEST_URL}" in
+    */releases/tag/*) LATEST_TAG="\${LATEST_URL##*/releases/tag/}" ;;
+esac
 CURRENT_TAG="\$(cat "\${VERSION_FILE}" 2>/dev/null || echo "")"
 
 if [ -n "\${LATEST_TAG}" ] && { [ ! -x "\${BIN_PATH}" ] || [ "\${LATEST_TAG}" != "\${CURRENT_TAG}" ]; }; then

@@ -271,40 +271,46 @@ pub async fn run_update_check() {
         format!("v{}", env!("CARGO_PKG_VERSION")).cyan().bold()
     );
 
+    // Use the web redirect header instead of api.github.com to avoid unauthenticated rate limits.
     let latest_out = Command::new("curl")
         .args([
             "-fsSL",
             "--max-time",
             "8",
-            "https://api.github.com/repos/cp099/Siphonix/releases/latest",
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{url_effective}",
+            "https://github.com/cp099/Siphonix/releases/latest",
         ])
         .output()
         .await;
 
     if let Ok(output) = latest_out {
+        let effective = String::from_utf8_lossy(&output.stdout).trim().to_string();
         if output.status.success() {
-            if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&output.stdout) {
-                if let Some(tag) = json.get("tag_name").and_then(|v| v.as_str()) {
-                    let current = format!("v{}", env!("CARGO_PKG_VERSION"));
-                    if tag == current {
-                        println!(
-                            "  {} Siphonix is up to date ({})",
-                            "✓".green().bold(),
-                            tag.green()
-                        );
-                    } else {
-                        println!(
-                            "  {} New Siphonix version available: {} (current: {})",
-                            "↑".yellow().bold(),
-                            tag.green().bold(),
-                            current.bright_black()
-                        );
-                        println!(
-                            "    {}",
-                            "Re-open Siphonix.app from the Dock to auto-update.".bright_black()
-                        );
-                    }
+            if let Some(tag) = effective.rsplit("/releases/tag/").next().filter(|t| t.starts_with('v')) {
+                let current = format!("v{}", env!("CARGO_PKG_VERSION"));
+                if tag == current {
+                    println!(
+                        "  {} Siphonix is up to date ({})",
+                        "✓".green().bold(),
+                        tag.green()
+                    );
+                } else {
+                    println!(
+                        "  {} New Siphonix version available: {} (current: {})",
+                        "↑".yellow().bold(),
+                        tag.green().bold(),
+                        current.bright_black()
+                    );
+                    println!(
+                        "    {}",
+                        "Re-open Siphonix.app from the Dock to auto-update.".bright_black()
+                    );
                 }
+            } else {
+                println!("  {} Could not determine latest release tag.", "!".yellow().bold());
             }
         } else {
             println!("  {} Could not reach GitHub Releases.", "!".yellow().bold());
