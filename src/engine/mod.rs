@@ -1,8 +1,10 @@
 pub mod builder;
+pub mod clipboard;
 pub mod detector;
 pub mod error;
 pub mod info;
 pub mod manager;
+pub mod notify;
 pub mod options;
 pub mod playlist;
 pub mod registry;
@@ -10,9 +12,11 @@ pub mod runner;
 pub mod url;
 
 pub use builder::DownloadRequest;
+pub use clipboard::{detect_clipboard_url, detect_url_in_text, split_pasted_urls};
 pub use detector::{EngineDetector, EngineStatus};
 pub use info::{inspect_url, VideoInfo};
 pub use manager::DownloadManager;
+pub use notify::send_notification;
 pub use options::{DownloadOptions, DownloadPreset};
 pub use playlist::{PlaylistEntry, PlaylistInfo, PlaylistInspector};
-pub use url::{validate_url, UrlType, UrlValidationResult};
+pub use url::{validate_url, validate_url_with_mode, UrlType, UrlValidationResult};

@@ -32,7 +32,38 @@ pub struct UrlValidationResult {
     pub message: String,
 }
 
+/// Extracts the lowercase hostname from an http(s) URL (strips userinfo, port, path, query, fragment).
+fn extract_host(url: &str) -> Option<&str> {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host_port = authority.rsplit('@').next()?;
+    let host = if host_port.starts_with('[') {
+        host_port.split(']').next()?
+    } else {
+        host_port.split(':').next()?
+    };
+    if host.is_empty() || host.contains(char::is_whitespace) {
+        None
+    } else {
+        Some(host)
+    }
+}
+
+fn is_youtube_host(host: &str) -> bool {
+    let lower = host.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "youtube.com" | "www.youtube.com" | "m.youtube.com" | "music.youtube.com" | "youtu.be"
+    )
+}
+
 pub fn validate_url(url: &str) -> UrlValidationResult {
+    validate_url_with_mode(url, false)
+}
+
+pub fn validate_url_with_mode(url: &str, allow_any_site: bool) -> UrlValidationResult {
     let trimmed = url.trim();
 
     if trimmed.is_empty() {
@@ -57,12 +88,31 @@ pub fn validate_url(url: &str) -> UrlValidationResult {
         };
     }
 
-    let is_youtube_host = trimmed.contains("youtube.com")
-        || trimmed.contains("youtu.be")
-        || trimmed.contains("music.youtube.com")
-        || trimmed.contains("m.youtube.com");
+    let host = match extract_host(trimmed) {
+        Some(h) if h.contains('.') => h,
+        _ => {
+            return UrlValidationResult {
+                valid: false,
+                url_type: UrlType::INVALID,
+                is_playlist: false,
+                video_id: None,
+                playlist_id: None,
+                message: "URL does not contain a valid hostname".into(),
+            };
+        }
+    };
 
-    if !is_youtube_host {
+    if !is_youtube_host(host) {
+        if allow_any_site {
+            return UrlValidationResult {
+                valid: true,
+                url_type: UrlType::VIDEO,
+                is_playlist: false,
+                video_id: None,
+                playlist_id: None,
+                message: format!("Valid media URL detected ({})", host),
+            };
+        }
         return UrlValidationResult {
             valid: false,
             url_type: UrlType::INVALID,
@@ -171,5 +221,22 @@ mod tests {
     fn test_no_protocol_url() {
         let res = validate_url("www.youtube.com/watch?v=dQw4w9WgXcQ");
         assert!(!res.valid);
+    }
+
+    #[test]
+    fn test_spoofed_youtube_host_rejected() {
+        let res = validate_url("https://evil.com/youtube.com/watch?v=dQw4w9WgXcQ");
+        assert!(!res.valid);
+        assert_eq!(res.url_type, UrlType::INVALID);
+
+        let res2 = validate_url("https://notyoutube.com/watch?v=dQw4w9WgXcQ");
+        assert!(!res2.valid);
+    }
+
+    #[test]
+    fn test_any_site_mode_accepts_external_host() {
+        let res = validate_url_with_mode("https://vimeo.com/123456789", true);
+        assert!(res.valid);
+        assert_eq!(res.url_type, UrlType::VIDEO);
     }
 }

@@ -55,6 +55,12 @@ pub struct CliArgs {
 
     #[arg(long = "diagnostics", short = 'd')]
     pub diagnostics: bool,
+
+    #[arg(long = "any-site", help = "Allow non-YouTube URLs supported by yt-dlp")]
+    pub any_site: bool,
+
+    #[arg(long = "update", help = "Check for Siphonix and yt-dlp updates")]
+    pub update: bool,
 }
 
 pub async fn run_cli() {
@@ -88,6 +94,13 @@ pub async fn run_cli() {
         }
     };
 
+    if args.update {
+        clear_screen();
+        print_banner();
+        run_update_check().await;
+        return;
+    }
+
     if args.diagnostics {
         clear_screen();
         print_banner();
@@ -107,7 +120,7 @@ pub async fn run_cli() {
         print_banner();
         run_direct_download(url, &args, db).await;
     } else {
-        run_interactive_wizard(db).await;
+        run_interactive_wizard(db, args.any_site).await;
     }
 }
 
@@ -243,23 +256,148 @@ pub async fn run_diagnostics() {
     );
 }
 
+pub async fn run_update_check() {
+    println!(
+        "{}",
+        "═════════════════════════════════════════════════════════════════".bright_black()
+    );
+    println!("  {}", "Siphonix & yt-dlp Update Check".white().bold());
+    println!(
+        "{}",
+        "═════════════════════════════════════════════════════════════════\n".bright_black()
+    );
+    println!(
+        "  Current Siphonix version: {}",
+        format!("v{}", env!("CARGO_PKG_VERSION")).cyan().bold()
+    );
+
+    let latest_out = Command::new("curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "8",
+            "https://api.github.com/repos/cp099/Siphonix/releases/latest",
+        ])
+        .output()
+        .await;
+
+    if let Ok(output) = latest_out {
+        if output.status.success() {
+            if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&output.stdout) {
+                if let Some(tag) = json.get("tag_name").and_then(|v| v.as_str()) {
+                    let current = format!("v{}", env!("CARGO_PKG_VERSION"));
+                    if tag == current {
+                        println!(
+                            "  {} Siphonix is up to date ({})",
+                            "✓".green().bold(),
+                            tag.green()
+                        );
+                    } else {
+                        println!(
+                            "  {} New Siphonix version available: {} (current: {})",
+                            "↑".yellow().bold(),
+                            tag.green().bold(),
+                            current.bright_black()
+                        );
+                        println!(
+                            "    {}",
+                            "Re-open Siphonix.app from the Dock to auto-update.".bright_black()
+                        );
+                    }
+                }
+            }
+        } else {
+            println!("  {} Could not reach GitHub Releases.", "!".yellow().bold());
+        }
+    } else {
+        println!(
+            "  {} curl not available for version check.",
+            "!".yellow().bold()
+        );
+    }
+
+    println!("\n  {}", "Checking yt-dlp...".white().bold());
+    let should_upgrade = inquire::Text::new("  Update yt-dlp now? [y/N]:")
+        .with_default("N")
+        .prompt()
+        .map(|s| s.trim().eq_ignore_ascii_case("y"))
+        .unwrap_or(false);
+
+    if should_upgrade {
+        #[cfg(target_os = "macos")]
+        {
+            println!("  Running: brew upgrade yt-dlp ...");
+            let status = Command::new("brew")
+                .args(["upgrade", "yt-dlp"])
+                .status()
+                .await;
+            match status {
+                Ok(s) if s.success() => println!("  {} yt-dlp is up to date!", "✓".green().bold()),
+                _ => println!(
+                    "  {} Could not update via Homebrew (it may already be latest).",
+                    "!".yellow().bold()
+                ),
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            if let Ok(engine) = EngineDetector::detect() {
+                let status = Command::new(&engine.yt_dlp).arg("-U").status().await;
+                match status {
+                    Ok(s) if s.success() => {
+                        println!("  {} yt-dlp update complete!", "✓".green().bold())
+                    }
+                    _ => println!(
+                        "  {} yt-dlp self-update exited with a warning.",
+                        "!".yellow().bold()
+                    ),
+                }
+            } else {
+                println!("  {} yt-dlp not found on PATH.", "✗".red().bold());
+            }
+        }
+    }
+
+    println!(
+        "\n{}",
+        "═════════════════════════════════════════════════════════════════\n".bright_black()
+    );
+}
+
 pub async fn run_history(db: Arc<DbRepository>) {
     println!(
         "{}",
         "═════════════════════════════════════════════════════════════════".bright_black()
     );
-    println!("  {}", "Siphonix Download History".white().bold());
+    println!("  {}", "Siphonix Download History & Library".white().bold());
     println!(
         "{}",
         "═════════════════════════════════════════════════════════════════\n".bright_black()
     );
 
     let lib_svc = LibraryService::new(db);
-    match lib_svc.get_library_items(None, None, None, None).await {
+    let search_input = inquire::Text::new("  Search history (or press Enter to show all):")
+        .with_placeholder("keyword or blank")
+        .prompt()
+        .unwrap_or_default();
+    let search = {
+        let trimmed = search_input.trim().to_string();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        }
+    };
+
+    match lib_svc.get_library_items(search, None, None, None).await {
         Ok(items) if items.is_empty() => {
-            println!("  {}\n", "No downloads in history yet.".bright_black());
+            println!(
+                "\n  {}\n",
+                "No matching downloads found in history.".bright_black()
+            );
         }
         Ok(items) => {
+            println!();
             for (idx, item) in items.iter().enumerate() {
                 let exists = Path::new(&item.file_path).exists();
                 let status_badge = if exists {
@@ -282,6 +420,60 @@ pub async fn run_history(db: Arc<DbRepository>) {
                     status_badge
                 );
                 println!("     Date: {}\n", item.created_at.bright_black());
+            }
+
+            let pick = inquire::Text::new(&format!(
+                "  Enter item # [1-{}] to Open / Reveal / Delete (or Enter to go back):",
+                items.len()
+            ))
+            .prompt()
+            .unwrap_or_default();
+
+            if let Ok(num) = pick.trim().parse::<usize>() {
+                if num >= 1 && num <= items.len() {
+                    let selected = &items[num - 1];
+                    println!();
+                    let actions = [
+                        "Open / Play file",
+                        "Show in Finder / Explorer",
+                        "Delete file & history record",
+                        "Back",
+                    ];
+                    let act = prompt_numbered_choice(
+                        &format!("Action for \"{}\":", truncate_str(&selected.title, 40)),
+                        &actions,
+                        0,
+                    );
+                    match act {
+                        0 => match lib_svc.open_item(&selected.id).await {
+                            Ok(_) => println!("\n  {} Opened file.\n", "✓".green().bold()),
+                            Err(e) => println!("\n  {} {}\n", "Error:".red().bold(), e),
+                        },
+                        1 => match lib_svc.reveal_item(&selected.id).await {
+                            Ok(_) => println!("\n  {} Revealed in folder.\n", "✓".green().bold()),
+                            Err(e) => println!("\n  {} {}\n", "Error:".red().bold(), e),
+                        },
+                        2 => {
+                            let confirm = inquire::Text::new(
+                                "  Are you sure you want to delete this file? [y/N]:",
+                            )
+                            .with_default("N")
+                            .prompt()
+                            .map(|s| s.trim().eq_ignore_ascii_case("y"))
+                            .unwrap_or(false);
+                            if confirm {
+                                match lib_svc.delete_item_file(&selected.id).await {
+                                    Ok(_) => println!(
+                                        "\n  {} Deleted file and history record.\n",
+                                        "✓".green().bold()
+                                    ),
+                                    Err(e) => println!("\n  {} {}\n", "Error:".red().bold(), e),
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
             }
         }
         Err(e) => {
@@ -324,7 +516,10 @@ pub fn prompt_numbered_choice(prompt: &str, options: &[&str], default_idx: usize
                 return num - 1;
             }
         }
-        println!("  {}", "Invalid selection, please choose a valid number.".yellow());
+        println!(
+            "  {}",
+            "Invalid selection, please choose a valid number.".yellow()
+        );
     }
 }
 

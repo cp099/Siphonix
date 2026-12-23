@@ -73,6 +73,8 @@ pub struct NetworkOptions {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct ExpertOptions {
     pub format_sort_strategy: String,
+    #[serde(default)]
+    pub clip_range: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -127,6 +129,7 @@ impl Default for DownloadOptions {
             },
             expert: ExpertOptions {
                 format_sort_strategy: "resolution_first".to_string(),
+                clip_range: None,
             },
         }
     }

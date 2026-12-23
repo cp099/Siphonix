@@ -1,6 +1,6 @@
 [package]
 name = "siphonix"
-version = "0.1.0"
+version = "0.2.0"
 description = "Universal High-Performance Terminal Media Downloader"
 authors = ["Chirag P Patil <cp099>"]
 repository = "https://github.com/cp099/Siphonix"

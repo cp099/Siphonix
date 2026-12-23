@@ -10,8 +10,25 @@ permissions:
   contents: write
 
 jobs:
+  create-release:
+    name: Ensure GitHub Release Exists
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create Release if Missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$REPO" --title "$TAG" --generate-notes --latest
+          fi
+
   build-windows:
     name: Build Windows x86_64 Binary
+    needs: create-release
+    if: ${{ !cancelled() && (needs.create-release.result == 'success' || needs.create-release.result == 'skipped') }}
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -61,6 +78,8 @@ jobs:
 
   build-macos:
     name: Build macOS (${{ matrix.arch }}) Binary
+    needs: create-release
+    if: ${{ !cancelled() && (needs.create-release.result == 'success' || needs.create-release.result == 'skipped') }}
     runs-on: macos-latest
     strategy:
       fail-fast: false

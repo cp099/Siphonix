@@ -136,6 +136,20 @@ impl CommandBuilder {
             }
         }
 
+        if let Some(ref range) = opts.expert.clip_range {
+            let trimmed = range.trim();
+            if !trimmed.is_empty() {
+                let normalized = if trimmed.starts_with('*') {
+                    trimmed.to_string()
+                } else {
+                    format!("*{}", trimmed)
+                };
+                args.push("--download-sections".to_string());
+                args.push(normalized);
+                args.push("--force-keyframes-at-cuts".to_string());
+            }
+        }
+
         if opts.media_mode == "audio" {
             Self::build_audio_args(&mut args, &opts);
         } else {

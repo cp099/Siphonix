@@ -145,6 +145,20 @@ impl LibraryService {
             .map_err(|e| e.to_string())
     }
 
+    pub async fn find_existing_by_video_id(
+        &self,
+        video_id: &str,
+    ) -> Result<Option<DbLibraryItem>, String> {
+        let items = self
+            .db
+            .get_library_items(None, None, None, None)
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(items.into_iter().find(|item| {
+            item.source_video_id.as_deref() == Some(video_id) && Path::new(&item.file_path).exists()
+        }))
+    }
+
     pub async fn verify_library_items(&self) -> Result<Vec<DbLibraryItem>, String> {
         let items = self
             .db
