@@ -225,10 +225,6 @@ impl EngineResolver {
 
         let p_str = path.to_string_lossy();
 
-        if p_str.contains("/tmp/") || p_str.contains("\\Temp\\") || p_str.contains("/var/tmp/") {
-            return false;
-        }
-
-        true
+        !(p_str.contains("/tmp/") || p_str.contains("\\Temp\\") || p_str.contains("/var/tmp/"))
     }
 }
