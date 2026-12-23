@@ -27,8 +27,24 @@ echo "Building ${APP_BUNDLE}..."
 rm -rf "${APP_BUNDLE}"
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
-# Convert optional PNG logo into macOS .icns
+# Convert optional PNG logo (or bundled assets/siphonix-icon.png) into macOS .icns
 ICON_KEY=""
+ICON_TEMP=""
+if [ -z "${ICON_PNG}" ]; then
+    SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+    if [ -f "${SCRIPT_DIR}/../assets/siphonix-icon.png" ]; then
+        ICON_PNG="${SCRIPT_DIR}/../assets/siphonix-icon.png"
+    else
+        ICON_TEMP="$(mktemp -t siphonix-icon).png"
+        if curl -fsSL --max-time 15 "https://raw.githubusercontent.com/${GITHUB_REPO}/main/assets/siphonix-icon.png" -o "${ICON_TEMP}" 2>/dev/null; then
+            ICON_PNG="${ICON_TEMP}"
+        else
+            rm -f "${ICON_TEMP}"
+            ICON_TEMP=""
+        fi
+    fi
+fi
+
 if [ -n "${ICON_PNG}" ]; then
     if [ ! -f "${ICON_PNG}" ]; then
         echo "Error: Icon file not found: ${ICON_PNG}" >&2
@@ -45,11 +61,12 @@ if [ -n "${ICON_PNG}" ]; then
         iconutil -c icns "${TMP_ICONSET}" -o "${RESOURCES_DIR}/siphonix.icns"
         rm -rf "$(dirname "${TMP_ICONSET}")"
         ICON_KEY=$'    <key>CFBundleIconFile</key>\n    <string>siphonix</string>'
-        echo "  Added custom icon from ${ICON_PNG}"
+        echo "  Added Siphonix app icon"
     else
         echo "  Warning: sips/iconutil not found; skipping icon conversion."
     fi
 fi
+[ -n "${ICON_TEMP}" ] && rm -f "${ICON_TEMP}"
 
 # Info.plist
 cat > "${CONTENTS_DIR}/Info.plist" <<EOF
