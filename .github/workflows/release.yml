@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
@@ -29,7 +29,9 @@ jobs:
       - name: Prepare Windows Release Package
         shell: pwsh
         run: |
-          $version = "0.1.0"
+          $tag = "${{ github.ref_name }}"
+          if (-not $tag.StartsWith("v")) { $tag = "v0.1.0" }
+          $version = $tag.TrimStart("v")
           $pkgDir = "siphonix-v$version-windows-x86_64"
           New-Item -ItemType Directory -Path $pkgDir -Force
           Copy-Item "target/x86_64-pc-windows-msvc/release/siphonix.exe" "$pkgDir/siphonix.exe"
@@ -43,14 +45,70 @@ jobs:
           Get-FileHash "$pkgDir.zip" -Algorithm SHA256 | Out-File "$pkgDir.zip.sha256"
 
       - name: Upload Release Asset to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v0.1.0 siphonix-v0.1.0-windows-x86_64.zip siphonix-v0.1.0-windows-x86_64.zip.sha256 --clobber || true
+          TAG="${{ github.ref_name }}"
+          gh release upload "$TAG" siphonix-"$TAG"-windows-x86_64.zip siphonix-"$TAG"-windows-x86_64.zip.sha256 --clobber || true
 
       - name: Upload Artifact
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0
         with:
           name: siphonix-windows-x86_64
-          path: siphonix-v0.1.0-windows-x86_64.zip
+          path: siphonix-*-windows-x86_64.zip
+
+  build-macos:
+    name: Build macOS (${{ matrix.arch }}) Binary
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64-apple-darwin
+            runner: macos-14
+          - arch: x86_64
+            target: x86_64-apple-darwin
+            runner: macos-13
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      - name: Build Release Binary
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Prepare macOS Release Binary & Tarball
+        shell: bash
+        run: |
+          TAG="${{ github.ref_name }}"
+          if [[ ! "$TAG" =~ ^v ]]; then TAG="v0.1.0"; fi
+          ASSET_DIR="siphonix-${TAG}-macos-${{ matrix.arch }}"
+          mkdir -p "$ASSET_DIR"
+          cp "target/${{ matrix.target }}/release/siphonix" "$ASSET_DIR/siphonix"
+          cp scripts/install.sh scripts/uninstall.sh scripts/build_macos_app.sh README.md LICENSE "$ASSET_DIR/"
+          chmod +x "$ASSET_DIR/siphonix" "$ASSET_DIR/install.sh" "$ASSET_DIR/uninstall.sh" "$ASSET_DIR/build_macos_app.sh"
+          tar -czf "${ASSET_DIR}.tar.gz" "$ASSET_DIR"
+          shasum -a 256 "${ASSET_DIR}.tar.gz" > "${ASSET_DIR}.tar.gz.sha256"
+
+      - name: Upload Release Asset to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          gh release upload "$TAG" "siphonix-${TAG}-macos-${{ matrix.arch }}.tar.gz" "siphonix-${TAG}-macos-${{ matrix.arch }}.tar.gz.sha256" --clobber || true
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0
+        with:
+          name: siphonix-macos-${{ matrix.arch }}
+          path: siphonix-*-macos-${{ matrix.arch }}.tar.gz
