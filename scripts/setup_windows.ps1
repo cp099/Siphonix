@@ -1,4 +1,4 @@
-﻿# Siphonix Fresh Installer & Auto-Updating Launcher Setup for Windows
+# Siphonix Fresh Installer and Auto-Updating Launcher Setup for Windows
 # Developed by: Chirag P Patil (cp099)
 # https://github.com/cp099/Siphonix
 #
@@ -16,14 +16,9 @@ $LauncherPath = "$InstallDir\launch_siphonix.ps1"
 $VersionFile = "$DataDir\installed_version"
 
 Write-Host ""
-Write-Host "  ███████╗██╗██████╗ ██╗  ██╗ ██████╗ ███╗   ██╗██╗██╗  ██╗" -ForegroundColor Cyan
-Write-Host "  ██╔════╝██║██╔══██╗██║  ██║██╔═══██╗████╗  ██║██║╚██╗██╔╝" -ForegroundColor Cyan
-Write-Host "  ███████╗██║██████╔╝███████║██║   ██║██╔██╗ ██║██║ ╚███╔╝ " -ForegroundColor Cyan
-Write-Host "  ╚════██║██║██╔═══╝ ██╔══██║██║   ██║██║╚██╗██║██║ ██╔██╗ " -ForegroundColor Cyan
-Write-Host "  ███████║██║██║     ██║  ██║╚██████╔╝██║ ╚████║██║██╔╝ ██╗" -ForegroundColor Cyan
-Write-Host "  ╚══════╝╚═╝╚═╝     ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "  Siphonix Windows Setup — Matching macOS App Experience" -ForegroundColor White
+Write-Host "  ================================================" -ForegroundColor Cyan
+Write-Host "    SIPHONIX - Windows Setup and Auto-Updater" -ForegroundColor Cyan
+Write-Host "  ================================================" -ForegroundColor Cyan
 Write-Host ""
 
 # Ensure TLS 1.2 for GitHub downloads on older PowerShell 5.1
@@ -50,7 +45,6 @@ function Get-LatestReleaseTag {
             return $Matches[1]
         }
     } catch {
-        # HttpWebRequest throws on 3xx in some runtimes; inspect Response.Headers["Location"]
         if ($_.Exception.Response -and $_.Exception.Response.Headers["Location"]) {
             $loc = $_.Exception.Response.Headers["Location"]
             if ($loc -match "/releases/tag/([^/?#]+)") {
@@ -75,7 +69,7 @@ if (-not (Get-Command "yt-dlp" -ErrorAction SilentlyContinue)) {
         winget install --id yt-dlp.yt-dlp -e --accept-source-agreements --accept-package-agreements
         Refresh-SessionPath
     } else {
-        Write-Host "  Warning: winget not found. Install 'App Installer' from Microsoft Store, then run: winget install yt-dlp.yt-dlp Gyan.FFmpeg" -ForegroundColor Yellow
+        Write-Host "  Warning: winget not found. Install App Installer from Microsoft Store, then run: winget install yt-dlp.yt-dlp Gyan.FFmpeg" -ForegroundColor Yellow
     }
 } else {
     Write-Host "  [OK] yt-dlp already installed" -ForegroundColor Green
@@ -117,7 +111,7 @@ $VersionFile = "$DataDir\installed_version"
 New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
 
-# Always refresh PATH so winget-installed yt-dlp & ffmpeg are visible
+# Always refresh PATH so winget-installed yt-dlp and ffmpeg are visible
 $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 $env:Path = "$machinePath;$userPath;$InstallDir"
@@ -189,7 +183,7 @@ if (-not (Test-Path $BinPath)) {
 Clear-Host
 & $BinPath
 '@
-Set-Content -Path $LauncherPath -Value $launcherContent -Encoding UTF8
+Set-Content -Path $LauncherPath -Value $launcherContent -Encoding ASCII
 
 # 5. Pre-download latest siphonix.exe right now so first click opens instantly
 $latestTag = Get-LatestReleaseTag -Repository $Repo
@@ -225,7 +219,7 @@ if ($userPath -notlike "*$InstallDir*") {
     Write-Host "  [OK] Added $InstallDir to User PATH" -ForegroundColor Green
 }
 
-# 7. Create Desktop & Start Menu shortcuts (searchable in Windows Search, clickable like an app)
+# 7. Create Desktop and Start Menu shortcuts (searchable in Windows Search, clickable like an app)
 $wshell = New-Object -ComObject WScript.Shell
 $shortcutTargets = @(
     (Join-Path ([Environment]::GetFolderPath("Desktop")) "Siphonix.lnk"),
@@ -237,7 +231,7 @@ foreach ($lnkPath in $shortcutTargets) {
     $shortcut.TargetPath = "powershell.exe"
     $shortcut.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$LauncherPath`""
     $shortcut.WorkingDirectory = "$env:USERPROFILE"
-    $shortcut.Description = "Siphonix — Universal Media Downloader"
+    $shortcut.Description = "Siphonix - Universal Media Downloader"
     if (Test-Path $IconPath) {
         $shortcut.IconLocation = $IconPath
     }
@@ -247,7 +241,7 @@ foreach ($lnkPath in $shortcutTargets) {
 
 Write-Host ""
 Write-Host "  All done! You can now:" -ForegroundColor Green
-Write-Host "    • Double-click 'Siphonix' on the Desktop, OR" -ForegroundColor White
-Write-Host "    • Press the Windows key, type 'Siphonix', and press Enter!" -ForegroundColor White
-Write-Host "    • Future updates download automatically every time he opens it." -ForegroundColor Cyan
+Write-Host "    - Double-click 'Siphonix' on the Desktop, OR" -ForegroundColor White
+Write-Host "    - Press the Windows key, type 'Siphonix', and press Enter!" -ForegroundColor White
+Write-Host "    - Future updates download automatically every time it opens." -ForegroundColor Cyan
 Write-Host ""
